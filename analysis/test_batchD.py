@@ -1,8 +1,6 @@
 """
 test_batchD.py -- Batch D1 (engineering tests) + D2 (manipulation checks).
-Run from the project folder (or from tests/):   python test_batchD.py      (also works with: pytest -q)
-Seeds >= 9000 are held out from production (1000+) and calibration. Roughly 30-60 s in total.
-Tags: [D1] engineering, [D2] manipulation checks.
+Seeds >= 9000 are held out from production (1000+) and calibration.
 """
 import os, sys, tempfile, time, traceback
 from dataclasses import replace
@@ -32,7 +30,7 @@ def _same(a, b):
 
 
 def _check_state(w, p):
-    """[D1] bounds, symmetry, finiteness, exited agents hold nothing. Called after every tick."""
+    #[D1] bounds, symmetry, finiteness, exited agents hold nothing -- called after every tick
     A, Cp = w.stack_positions(), w.stack_capture()
     assert np.isfinite(A).all() and A.min() >= -1e-9, "positions negative/non-finite"
     assert np.isfinite(Cp).all() and Cp.min() >= -1e-9 and Cp.max() <= p.kmax + 1e-9, "capture outside [0,kmax]"
@@ -56,7 +54,7 @@ def _check_state(w, p):
         assert np.isfinite(tk[k]).all(), f"{k} non-finite"
 
 
-# ----------------------------------------------------------------------------------- D1
+#engineering tests
 def test_D1_determinism():
     a, b = M0World(P(), 9001).run(), M0World(P(), 9001).run()
     _same(a, b)
@@ -93,7 +91,7 @@ def _identity(p, seed):
         act = tk["active"]
         loss = tk["loss_seized"] + tk["loss_home_hit"] + tk["loss_forced_liq"] + tk["loss_divest"]
         exp_ = tk["extraction"] + tk["rent"] - cm * p.op_cost * pos + p.offshore_return * off - loss
-        resid = np.where(act, tk["wealth"] - W - exp_, tk["wealth"] - (W - xl))   # inactive: only the exit write-down
+        resid = np.where(act, tk["wealth"] - W - exp_, tk["wealth"] - (W - xl))
         worst = max(worst, float(np.abs(resid).max()))
         n_inactive += int((~act).sum())
         W, pos, off, xl = tk["wealth"], tk["pos_home"] + tk["pos_foreign"], tk["offshore"], tk["exit_liq_loss"]
@@ -101,8 +99,6 @@ def _identity(p, seed):
 
 
 def test_D1_wealth_identity():
-    """dW = extraction + rent - running cost + offshore return - (4 loss categories); exited: W flat after the
-    one-off exit_liq_loss (offshore stops earning). Flight/deploy/exit transfer are wealth-neutral."""
     out = []
     for p, seed in ((P(gamma=0.12), 9003), (P(gamma=0.20, civil_cost_mult=1.3), 9004)):
         worst, n_in = _identity(p, seed)
@@ -158,7 +154,7 @@ def test_D1_runlog_roundtrip():
         _same(rl, type(rl).load(path))
 
 
-# ----------------------------------------------------------------------------------- D2
+#manip checks
 def _collapses(p, seed):
     w = M0World(p, seed)
     w.run(log=False)
@@ -175,7 +171,7 @@ def test_D2_gamma_raises_collapses():
 
 
 def _probe(sign, same_industry):
-    """One goodwill update with ONLY oligarchs a,b holding positions, decay and noise switched off."""
+    #One goodwill update with ONLY oligarchs a,b holding positions, decay and noise switched off
     w = M0World(P(overlap_sign=sign), 9200)
     R, p, O, C = w.relations, w.p, w.O, w.C
     G0 = R.G0.copy()
@@ -210,17 +206,13 @@ def test_D2_overlap_sign_shifts_E_negative_share():
     INFO["test_D2_overlap_sign_shifts_E_negative_share"] = f"E<0 share: rivalry {f[-1.0]:.3f}, collusion {f[1.0]:.3f}"
 
 
-# ============================================================================ D3-D5 (appended)
+#D3-D5 (appended)
 from model_core import NI
 
-# ---------------------------------------------------------------------------- D3: helpers
 _TAB = {}
 
 
 def _run_table(kw, seeds, signs=(-1.0, 1.0)):
-    """In-memory multi-seed runs -> one row per oligarch ACTIVE at outcome-window start (survivors so far).
-    cols: run, ruling, E (mean E_foreign, embedding window 20-50%), fp (mean foreign position, same window),
-    cap (mean foreign capture share, outcome window 50-100%), hav (mean foreign havoc, outcome window)."""
     key = (tuple(sorted(kw.items())), tuple(seeds), tuple(signs))
     if key in _TAB:
         return _TAB[key]
@@ -259,7 +251,7 @@ def _run_table(kw, seeds, signs=(-1.0, 1.0)):
 
 
 def _fe_cluster(y, X, g):
-    """OLS with group (run) fixed effects via demeaning; cluster-robust (CR0) SEs clustered on g."""
+    #OLS with group (run) fixed effects via demeaning; cluster-robust (CR0) SEs clustered on g
     ug, gi = np.unique(g, return_inverse=True)
     cnt = np.bincount(gi).astype(float)
 
@@ -282,8 +274,7 @@ def _z(x):
 
 
 def _fit(tab, dv):
-    """Within-run slopes of rank-standardized DV on [z(E), ruling, z(E)*ruling, z(foreign presence)].
-    Returns (b, se); index 0 = E slope, 2 = E x type. Ranks make the havoc DV robust to its right skew."""
+    #Within-run slopes of rank-standardized DV on [z(E), ruling, z(E)*ruling, z(foreign presence)]
     m = np.isfinite(tab["cap"]) & np.isfinite(tab["hav"]) & np.isfinite(tab["E"])
     assert m.sum() >= 500, f"only {int(m.sum())} usable rows"
     y = _z(np.argsort(np.argsort(tab[dv][m])).astype(float))
@@ -292,11 +283,8 @@ def _fit(tab, dv):
     return _fe_cluster(y, X, tab["run"][m])
 
 
-# ---------------------------------------------------------------------------- D3
+#D3
 def test_D3_type_blind_slopes_equal():
-    """[D3] With ruling_home_mult = 1.0 (and civil_cost_mult = 1.0) the two types follow identical rules, so
-    labels are exchangeable and the E x type coefficient must be noise (|t| < 3.5, run-clustered). The main
-    block's coefficient is reported for contrast, not asserted."""
     seeds, out = range(9400, 9450), []
     for dv in ("cap", "hav"):
         b, se = _fit(_run_table(dict(gamma=0.12, ruling_home_mult=1.0), seeds), dv)
@@ -308,9 +296,6 @@ def test_D3_type_blind_slopes_equal():
 
 
 def test_D3_eta0_ablation():
-    """[D3] eta = 0 removes the partner-presence term of capture effectiveness (the built-in E -> capture channel).
-    HARD assertion: |E slope| is smaller than at eta = 0.15 (same seeds, CRN). 'Collapse' (ratio < 0.5) is REPORTED,
-    not asserted: E also correlates with foreign presence through other channels."""
     seeds = range(9400, 9450)
     b1 = _fit(_run_table(dict(gamma=0.12), seeds), "cap")[0][0]
     b0 = _fit(_run_table(dict(gamma=0.12, eta=0.0), seeds), "cap")[0][0]
@@ -320,10 +305,8 @@ def test_D3_eta0_ablation():
                                      + ("(collapsed)" if ratio < 0.5 else "(NOT collapsed: report as a finding)"))
 
 
-# ---------------------------------------------------------------------------- D4
+#D4
 def test_D4_backlash_resets_discrete():
-    """[D4] Backlash B resets to exactly 0 only on collapse ticks; otherwise it never falls faster than
-    decay + 6 shock sd; B just before a collapse is far above its typical level; collapses are rare events."""
     pre, non, n_coll, n_cty_ticks = [], [], 0, 0
     for sd in (9500, 9501, 9502, 9503):
         p = P(gamma=0.16)
@@ -350,8 +333,6 @@ def test_D4_backlash_resets_discrete():
 
 
 def test_D4_marginal_extraction_declines():
-    """[D4] One oligarch alone in one pool, tick-1 extraction vs position x: equals G(1-exp(-q x)) exactly,
-    positive, strictly concave (marginal extraction falls with total position)."""
     p = P()
     w0 = M0World(p, 9510)
     c, i = np.unravel_index(int(np.argmax(w0.endow)), w0.endow.shape)
@@ -373,8 +354,7 @@ def test_D4_marginal_extraction_declines():
 
 
 def _home_collapse_losses(p, seeds):
-    """Relative (seizure + resident liquid hit) / start-of-tick active capital for ACTIVE residents of a country
-    on the tick it collapses, split by type."""
+    #Relative (seizure + resident liquid hit) / start-of-tick active capital for ACTIVE residents of a country on collapse tick
     rel = {True: [], False: []}
     for sd in seeds:
         w = M0World(p, sd)
@@ -391,8 +371,6 @@ def _home_collapse_losses(p, seeds):
 
 
 def test_D4_ruling_lose_more_at_home():
-    """[D4] After a collapse, resident ruling oligarchs lose more (relative) than resident civil ones (ruling_home_mult
-    on seizure). Type-blind gap reported for contrast."""
     seeds = range(9520, 9550)
     r, c = _home_collapse_losses(P(gamma=0.16), seeds)
     assert len(r) >= 100 and len(c) >= 100, f"too few events ({len(r)} ruling, {len(c)} civil)"
@@ -403,7 +381,6 @@ def test_D4_ruling_lose_more_at_home():
 
 
 def test_D4_goodwill_nonzero_and_unsaturated():
-    """[D4] Every tick: mean |G| and mean |S| nonzero, entries not pinned at +-1, G not degenerate."""
     lo = dict(G=9.0, S=9.0, sat=0.0)
     for sd in (9530, 9531, 9532):
         p = P(gamma=0.12)
@@ -422,7 +399,7 @@ def test_D4_goodwill_nonzero_and_unsaturated():
                                                         f"max saturated share {lo['sat']:.3f}")
 
 
-# ---------------------------------------------------------------------------- D5
+#D5
 def _run_checked(p, seed):
     w = M0World(p, seed)
     for _ in range(p.n_ticks):
@@ -432,7 +409,7 @@ def _run_checked(p, seed):
 
 
 def _traj(p, seed):
-    """Trajectory arrays (no RunLog) for exact-equality comparisons."""
+    #Trajectory arrays for exact-equality comparisons
     w = M0World(p, seed)
     out = {k: [] for k in ("wealth", "E_foreign", "extraction", "c_B_post")}
     for _ in range(p.n_ticks):
@@ -453,7 +430,7 @@ def test_D5_capture_rent_zero():
 
 
 def test_D5_foreign_exposed_false():
-    """[D5] foreign_exposed=False: seizure only ever hits the oligarch's OWN home-country collapse."""
+    #UNUSED -- [D5] foreign_exposed=False: seizure only ever hits the oligarch's OWN home-country collapse
     n_home, n_foreign_exposed = 0, 0
     for sd in (9610, 9611, 9612):
         for fe in (False, True):
@@ -499,20 +476,18 @@ def test_D5_all_civil_all_ruling():
         w = M0World(P(ruling_frac=frac), 9640)
         assert int(w.ruling.sum()) == n, f"ruling count {int(w.ruling.sum())} for ruling_frac={frac}"
         _run_checked(P(ruling_frac=frac, gamma=0.12, n_ticks=60), 9640)
-    # all-civil: ruling_home_mult has nothing to act on => trajectories identical
     a, b = _traj(P(ruling_frac=0.0, ruling_home_mult=1.5, n_ticks=40), 9641), _traj(P(ruling_frac=0.0, ruling_home_mult=1.0, n_ticks=40), 9641)
     for k in a:
         assert np.array_equal(a[k], b[k]), f"all-civil: {k} depends on ruling_home_mult"
-    # all-ruling: civil_cost_mult has nothing to act on => identical
     a, b = _traj(P(ruling_frac=1.0, civil_cost_mult=1.0, n_ticks=40), 9642), _traj(P(ruling_frac=1.0, civil_cost_mult=1.3, n_ticks=40), 9642)
     for k in a:
         assert np.array_equal(a[k], b[k]), f"all-ruling: {k} depends on civil_cost_mult"
     INFO["test_D5_all_civil_all_ruling"] = "ruling_home_mult inert when all civil; civil_cost_mult inert when all ruling"
 
 
-# ---------------------------------------------------------------------------- flow-based static-price check (5.4)
+#flow-based static-price check (5.4)
 def _instrument_deploy(w):
-    """Wrap each oligarch's deploy() to record NEW capital placed (C,NI) this tick. Returns the dict the wrappers fill."""
+    #Wrap each oligarch's deploy() to record NEW capital placed (C,NI) this tick
     cur = {}
     for o in w.oligarchs:
         def wrap(net, p, o=o, orig=o.deploy):
@@ -524,15 +499,11 @@ def _instrument_deploy(w):
 
 
 def flow_price_check(gammas=(0.08, 0.12, 0.16), seeds=range(9700, 9708), verbose=True):
-    """Where does NEW capital go? Post-burn-in (ticks >= 20%), both overlap signs. Metrics:
-      top_change : share of oligarch-ticks whose single largest new-capital target (country, industry) differs
-                   from that oligarch's previous-tick target (only ticks where it deployed on both)
-      tv         : mean total-variation distance between consecutive ticks' aggregate new-capital allocation
-      mr_cv      : median over pools of the time-CV of marginal extraction return q*G*exp(-qX)
-    PROPOSED decision rule (fixed before running; confirm or change): FROZEN if top_change < 0.05 AND tv < 0.05;
-    DYNAMIC if top_change >= 0.10; otherwise AMBIGUOUS. FROZEN => add a deterministic supply-responsive price rule
-    (fixed, unswept elasticity); DYNAMIC => keep static prices.
-    Usage: python -c "import test_batchD as t; t.flow_price_check()"      (~10-20 s)"""
+    #New capital allocation? Post-burn-in (ticks >= 20%), both overlap signs. Metrics:
+    #   top_change : share of oligarch-ticks whose single largest new-capital target (country, industry) differs
+    #                from that oligarch's previous-tick target (only ticks where it deployed on both)
+    #   tv         : mean total-variation distance between consecutive ticks' aggregate new-capital allocation
+    #   mr_cv      : median over pools of the time-CV of marginal extraction return q*G*exp(-qX)
     ch = pairs = 0
     tvs, cvs = [], []
     for g in gammas:

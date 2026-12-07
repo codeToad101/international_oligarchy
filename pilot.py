@@ -1,15 +1,4 @@
-"""
-pilot.py -- [C4] pilot runs, calibration targets and diagnostics for the M0 model.
-
-Placeholders in Params are calibrated against TARGETS (structural plausibility, NOT fitted to data;
-see project_overview.txt Sections 2 and 5.5). Windows scale with n_ticks:
-    burn-in = first 20% of ticks, embedding window = 20%..50%, outcome window = 50%..100%
-(100 ticks -> burn-in 0-20, embed 20-50, outcome 50-100). The same windows feed the analysis tables.
-
-USAGE
-    python pilot.py --report            # target table over 5 gamma levels (0.04, 0.20 = edges)
-    python pilot.py --price-check       # flow-based static-price check (5.4; = test_batchD.flow_price_check)
-"""
+#pilot.py - pilot runs, calibration targets and diagnostics
 from __future__ import annotations
 
 import argparse
@@ -23,8 +12,8 @@ from model_core import NI, Params
 from m0_model import M0World
 from runlog import RunLog
 
-GAMMAS = (0.04, 0.08, 0.12, 0.16, 0.20)   # [C6] slide grid + 0.20 high edge
-EDGES = (0.04, 0.20)                        # edge tests: reported as end-case behavior, NOT in the P/S suite
+GAMMAS = (0.04, 0.08, 0.12, 0.16, 0.20)
+EDGES = (0.04, 0.20)
 
 
 def windows(T: int) -> Tuple[Tuple[int, int], Tuple[int, int]]:
@@ -32,17 +21,13 @@ def windows(T: int) -> Tuple[Tuple[int, int], Tuple[int, int]]:
     return (e0, e1), (e1, T)
 
 
-# ----------------------------------------------------------------------------
 def summarize(rl: RunLog, p: Params) -> Dict[str, float]:
-    """Scalar run summaries used by the calibration targets. Empty-slice / all-NaN RuntimeWarnings are
-    silenced (NaN is the intended result there)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=RuntimeWarning)
         return _summarize(rl, p)
 
 
 def _summarize(rl: RunLog, p: Params) -> Dict[str, float]:
-    """Scalar run summaries used by the calibration targets."""
     T = rl.T
     (e0, e1), (o0, o1) = windows(T)
     ol, st = rl.olig, rl.static
@@ -88,7 +73,6 @@ def _summarize(rl: RunLog, p: Params) -> Dict[str, float]:
         G_mean_end=float(rl.world["G_mean"][-1]),
         S_foreign_end=float(rl.world["S_foreign_mean"][-1]), S_home_end=float(rl.world["S_home_mean"][-1]),
     )
-    # embeddedness -> foreign capture share, pooled-correlation inputs (oligarchs active in both windows)
     Em = np.where(a_e, ol["E_foreign"][e0:e1], np.nan)
     E_o = np.nanmean(np.where(a_e, ol["E_foreign"][e0:e1], np.nan), axis=0) if a_e.any() else np.full(rl.O, np.nan)
     fc, dc = ol["foreign_capture"][o0:o1], ol["domestic_capture"][o0:o1]
@@ -121,27 +105,22 @@ def mean_table(rows: List[Dict[str, float]]) -> Dict[str, float]:
         return {k: float(np.nanmean([r[k] for r in rows])) for k in keys}
 
 
-# ----------------------------------------------------------------------------
-# Calibration targets (structural plausibility; documented in project_overview.txt 5.5)
-# (low, high) applied per gamma level unless the key says otherwise.
-# ----------------------------------------------------------------------------
+
 TARGETS = {
-    "growth_med":      (1.0, 3.0),       # median wealth multiple over the run (all oligarchs, incl. offshore)
-    "exit_frac":       (0.05, 0.60),     # per gamma; middle levels also checked against (0.10, 0.40)
-    "fshare":          (0.25, 0.65),     # foreign share of positions among active oligarchs, outcome window
-    "with_foreign":    (0.60, 1.00),     # share of active oligarch-ticks with foreign presence
-    "E_sd":            (0.015, 1.0),     # dispersion of embeddedness across active oligarch-ticks
-    "offshore_share":  (0.0, 0.35),      # flight should not dominate wealth
-    "abuse_frac":      (0.05, 0.50),     # abuse reachable in some pool-ticks, not all
-    "health":          (0.40, 0.90),     # mean resource health
-    "active_outcome":  (12.0, 25.0),     # oligarchs still on the stage when the outcome window opens (of 25)
+    "growth_med":      (1.0, 3.0),       #median wealth multiple
+    "exit_frac":       (0.05, 0.60),     #per backlash sensitivity
+    "fshare":          (0.25, 0.65),     #foreign share of positions
+    "with_foreign":    (0.60, 1.00),     #share of active oligarch-ticks with foreign presence
+    "E_sd":            (0.015, 1.0),     #dispersion of embeddedness across active oligarch-ticks
+    "offshore_share":  (0.0, 0.35),
+    "abuse_frac":      (0.05, 0.50),
+    "health":          (0.40, 0.90),     #mean resource health
+    "active_outcome":  (12.0, 25.0),     #oligarchs still on the stage when the outcome window opens
 }
-MID_EXIT = (0.10, 0.40)                  # exit prevalence target for gamma in {0.08, 0.12}
-COLLAPSES = {0.04: (0.2, 1.2), 0.08: (0.5, 2.0), 0.12: (1.0, 3.5), 0.16: (1.5, 5.0)}   # per country per run
+MID_EXIT = (0.10, 0.40)                  #exit prevalence target for reasonable backlash
+COLLAPSES = {0.04: (0.2, 1.2), 0.08: (0.5, 2.0), 0.12: (1.0, 3.5), 0.16: (1.5, 5.0)}
 
 
-# [C6] EDGE levels carry only "economy not destroyed" targets; their collapse/exit frequencies are the
-# manipulated quantity (rules fixed before any gamma = 0.20 output was seen).
 EDGE_TARGETS = {
     "growth_med":     (1.0, 1e9),
     "exit_frac":      (0.0, 0.60),
@@ -152,9 +131,6 @@ EDGE_TARGETS = {
 
 
 def check(table: Dict[float, Dict[str, float]]) -> Tuple[float, List[str]]:
-    """Return (penalty, messages). Penalty = summed relative distance outside target ranges.
-    INTERIOR gammas (not in EDGES): full TARGETS (+ MID_EXIT at 0.08/0.12) and COLLAPSES ranges.
-    EDGE gammas: EDGE_TARGETS only. Trend: collapses_pc and exit_frac non-decreasing in gamma, ALL levels."""
     pen, msgs = 0.0, []
 
     def out_of(v, lo, hi):
@@ -205,11 +181,7 @@ def print_table(table, cols=("growth_med", "exit_frac", "collapses_pc", "fshare"
         print(f"{g:5.2f}  " + "  ".join(f"{row[c]:12.3f}" for c in cols))
 
 
-# ----------------------------------------------------------------------------
-def static_price_check(p: Params = None, seeds=None):
-    """[5.4] SUPERSEDED. The old stock-share drift check was inconclusive (sunk stock moves slowly). The flow-based
-    check (where NEW capital goes) lives in test_batchD.flow_price_check; this wrapper just calls it
-    (arguments ignored; result recorded in project_overview.txt 5.4: DYNAMIC)."""
+def static_price_check(p: Params = None, seeds=None): #static prices work, will not alter
     try:
         import os, sys
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "analysis"))

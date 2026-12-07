@@ -1,11 +1,13 @@
-venv/
+.venv/
 demo/
 __pycache__/
-review.txt
 pilot30/
 pilot_out/
 out/
 ofat/
-pres_notes.txt
 ablation_eta0/
 typeblind1000/
+out_indep/
+sens_long/
+notes.txt
+project_overview.txt

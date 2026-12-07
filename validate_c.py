@@ -1,5 +1,5 @@
 """
-validate_c.py -- calibration validation + sanity checks (needs pilot.EDGES and 5-level GAMMAS from patch_c6).
+validate_c.py -- calibration validation + sanity checks.
 
   python validate_c.py --seeds 20 --workers 4                      # blocks x overlaps x 5 gammas, resumable, then report
   python validate_c.py --seeds 20 --workers 4 --seed0 5000 --csv heldout.csv   # [D] HELD-OUT seeds (seed = seed0 + rep)
@@ -8,11 +8,6 @@ validate_c.py -- calibration validation + sanity checks (needs pilot.EDGES and 5
   python validate_c.py --compare OLD.csv NEW.csv                   # rename/patch-neutrality check
   python validate_c.py --time 1 | --price-check
   options: --blocks main,typeblind,civil13  --overlaps -1,1  --gammas 0.04,...  --set civil_cost_mult=1.3
-
-Default seed0 = run_design.BASE_SEED (1000), i.e. the production seeds. Use a different --seed0 AND a different
---csv for held-out checks. Gammas in pilot.EDGES are EDGES ('*'): 'economy not destroyed' targets only, and
-excluded from the exit-count, slope and type-test lines (those describe the interior suite).
-E->capture / E->havoc numbers are REPORTED, never targets. Pooled slopes are unadjusted diagnostics, not the P test.
 """
 import argparse, csv, os, time, warnings
 from dataclasses import replace
@@ -97,7 +92,6 @@ def run_all(base, blocks, overlaps, gammas, seeds, workers, seed0):
             print(f"  {k}/{len(jobs)}  {time.time() - t0:.0f}s", flush=True)
 
 
-# ------------------------------------------------------------------ report
 def load(path=None):
     rows = []
     with open(path or CSV) as f:
@@ -160,9 +154,6 @@ def report():
 
 
 def typetest(nperm=20000):
-    """[D] Is civil-vs-ruling exit different from chance? Per seed: d = civil exit rate - ruling exit rate, averaged
-    over the interior gammas (same seed => same type placement across gammas, so gammas are NOT independent;
-    one d per seed). Sign-flip randomization test on the per-seed d. d > 0: civil exit more."""
     rows = load()
     rng = np.random.default_rng(0)
     O = Params().n_countries * Params().oligs_per_country

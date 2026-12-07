@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 analysis_tables.py -- [E1] analysis tables from the per-run .npz logs (runlog.RunLog).
 
@@ -70,7 +69,7 @@ def _ids(rl, n_rows_idx):
                 overlap_sign=float(m["overlap_sign"]), rep=int(m["rep"]), seed=int(m["seed"]))
 
 
-# ---------------------------------------------------------------------------------------------- P
+#P
 def p_table_run(rl) -> "pd.DataFrame":
     m, ol, st, cs = rl.meta, rl.olig, rl.static, rl.country_static
     (e0, e1), (o0, o1) = m["windows"]["embed"], m["windows"]["outcome"]
@@ -124,7 +123,7 @@ def p_table_run(rl) -> "pd.DataFrame":
     return df
 
 
-# ---------------------------------------------------------------------------------------------- S
+#S
 def s_table_run(rl, k: int = 1) -> "pd.DataFrame":
     m, ol, st = rl.meta, rl.olig, rl.static
     T, O = rl.T, rl.O
@@ -134,7 +133,7 @@ def s_table_run(rl, k: int = 1) -> "pd.DataFrame":
     f = lambda key: ol[key].astype(float)
     cum_c = np.cumsum(f("loss_seized") + f("loss_home_hit"), axis=0) / ia
     cum_f = np.cumsum(f("loss_seized") + f("loss_home_hit") + f("loss_forced_liq"), axis=0) / ia
-    seiz_abs = np.cumsum(f("loss_seized") + f("loss_home_hit"), axis=0)   # absolute cumulative seizure (for rec10_pre)
+    seiz_abs = np.cumsum(f("loss_seized") + f("loss_home_hit"), axis=0)   #absolute cumulative seizure
     ac_abs = f("active_capital")
     lag = {"E_foreign_lag": f("E_foreign"), "E_all_lag": f("E_all"), "E_pos_lag": f("E_pos"), "E_neg_lag": f("E_neg"),
            "pos_foreign_lag": f("pos_foreign"), "S_home_lag": f("S_home"), "S_foreign_mean_lag": f("S_foreign_mean")}
@@ -144,8 +143,8 @@ def s_table_run(rl, k: int = 1) -> "pd.DataFrame":
         last_s = s
         if idx.size == 0:
             continue
-        rec10 = seiz_abs[s - 1] - (seiz_abs[s - 11] if s >= 11 else 0.0)              # seizure over ticks s-9..s
-        acpre = ac_abs[s - 11] if s >= 11 else ia                                     # active capital before that window
+        rec10 = seiz_abs[s - 1] - (seiz_abs[s - 11] if s >= 11 else 0.0)
+        acpre = ac_abs[s - 11] if s >= 11 else ia
         rec10_pre = np.log1p(np.minimum(rec10 / np.maximum(acpre, 0.05 * ia), 10.0))
         d = dict(oligarch=idx, t=np.full(idx.size, s + 1), post_burn=np.full(idx.size, int(s >= e0)),
                  event=ex[s:s + k][:, idx].any(0).astype(int),
@@ -176,7 +175,7 @@ def s_table_run(rl, k: int = 1) -> "pd.DataFrame":
     return df
 
 
-# ---------------------------------------------------------------------------------------------- main
+#main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="out")
@@ -186,7 +185,7 @@ def main():
     ap.add_argument("--tables-dir", default=None)
     ap.add_argument("--s-max-rep", type=int, default=None, help="build the S table only from reps < N (P table always uses all reps)")
     a = ap.parse_args()
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # project root
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from runlog import RunLog
     blocks = [b for b in a.blocks.split(",") if b]
     files = sorted(glob.glob(os.path.join(a.out, "runs", "*.npz")))

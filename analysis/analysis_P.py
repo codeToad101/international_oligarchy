@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 analysis_P.py -- [E2] hypothesis P: does foreign capture / havoc rise with embeddedness E, similarly for civil and ruling?
 Run LOCALLY on the E1 table:   python analysis_P.py --out out            (needs pandas; statsmodels for --engine mixed)
@@ -47,7 +46,7 @@ try:
 except ImportError:
     HAVE_SM = False
 
-MARGINS = (0.15, 0.10, 0.20)                       # primary first
+MARGINS = (0.15, 0.10, 0.20)                       #rimary
 PRIMARY_DVS = ("cap_share_mean", "hav_share_mean")
 ROBUST_DVS = ("cap_share_median", "hav_share_median", "cap_rate", "hav_rate", "cap_abs", "hav_abs")
 LOG_DVS = {"cap_rate", "hav_rate", "cap_abs", "hav_abs"}
@@ -103,7 +102,7 @@ def fit_fe(d, cols):
         m /= cnt.reshape((-1,) + (1,) * (a.ndim - 1))
         return a - m[gi]
     Xd, yd = dm(X), dm(y)
-    keep = Xd.std(0) > 1e-10                       # run-constant columns (gamma dummies) are absorbed
+    keep = Xd.std(0) > 1e-10 #run-constant cols absorbed
     Xd, names = Xd[:, keep], [c for c, k in zip(cols, keep) if k]
     Ai = np.linalg.inv(Xd.T @ Xd)
     b = Ai @ (Xd.T @ yd)
@@ -111,7 +110,7 @@ def fit_fe(d, cols):
     S = np.zeros((len(ug), Xd.shape[1]))
     np.add.at(S, gi, Xd * u[:, None])
     G = len(ug)
-    r2 = 1.0 - float((u ** 2).sum() / max((yd ** 2).sum(), 1e-12))          # WITHIN-run R2
+    r2 = 1.0 - float((u ** 2).sum() / max((yd ** 2).sum(), 1e-12))          #WITHIN-run R2
     return Fit(names, b, Ai @ (S.T @ S) @ Ai * G / max(G - 1, 1), len(d), True, r2)
 
 
@@ -150,9 +149,9 @@ def analyze(sub, dv, engine, block, sign, pop):
         diff, dse = f1.lin({"Ez_r": 1})
         c2, c2se = f2.lin({"Ez2": 1})
         c2r, c2rse = f2.lin({"Ez2_r": 1})
-        typ, tse = f0.lin({"ruling": 1})                       # type level effect at mean E (no interaction)
-        f_dE, f_dT = fit(d, ["ruling"] + ctrl), fit(d, ["Ez"] + ctrl)   # full model f0 without E / without type
-    except Exception as e:                           # singular fits etc.: record, keep going
+        typ, tse = f0.lin({"ruling": 1})                       #type level effect at mean E (no interaction)
+        f_dE, f_dT = fit(d, ["ruling"] + ctrl), fit(d, ["Ez"] + ctrl)   #full model f0 without E / without type
+    except Exception as e:                           #singular fits etc.: record, keep going
         return dict(row, n=len(d), note=f"fit error: {type(e).__name__}: {str(e)[:80]}")
     row.update(n=len(d), n_runs=int(d["run_id"].nunique()), converged=bool(f0.converged and f1.converged and f2.converged),
                pooled=pooled, pooled_se=pse, civil=civ, civil_se=cse, ruling=rul, ruling_se=rse,
@@ -167,7 +166,7 @@ def analyze(sub, dv, engine, block, sign, pop):
         p = max(1 - Phi((diff + D) / dse), 1 - Phi((D - diff) / dse))
         row[f"delta_{m}"], row[f"p_{m}"] = D, p
         row[f"equiv_{m}"] = "n/a" if weak else ("yes" if p < 0.05 else "no")
-        # planning numbers: TOST power IF the true difference were 0, at this SE; and the sample-size multiplier for 80% power
+        #planning numbers: TOST power IF the true difference were 0, at this SE -- and the sample-size multiplier for 80% power
         row[f"power_{m}"] = max(0.0, 2 * Phi(D / dse - 1.6449) - 1) if D > 0 and dse > 0 else 0.0
         row[f"need_x_{m}"] = (dse / (D / 2.927)) ** 2 if D > 0 else float("inf")
     return row
@@ -225,21 +224,16 @@ def main():
         n_ok = int((ctl["equiv_0.15"] == "yes").sum())
         print(f"POSITIVE CONTROL (typeblind, A, primary DVs, margin 0.15): {n_ok}/{len(ctl)} equivalent -> "
               + ("OK" if n_ok == len(ctl) else "PRECISION-LIMITED: report as such; do NOT widen the margin"))
-    bad = ok[~ok.converged] if "converged" in ok else ok.iloc[0:0]
+    bad = ok[~ok.converged.astype(bool)] if "converged" in ok else ok.iloc[0:0]
     if len(bad):
         print(f"WARNING: {len(bad)} fits flagged non-converged (see P_results.csv)")
     if a.diagnostics:
         run_diagnostics(P, [b for b in a.blocks.split(",") if b], a.bins)
 
 
-# ---------------------------------------------------------------------------------------------- diagnostics (--diagnostics)
-# DESCRIPTIVE only (no verdicts, no p-values). Purpose: see what drives the E slope (overview 13.8). Population A, interior gammas,
-# one block x overlap-sign group at a time. Sections: 1 E distribution; 2 DV distributions; 3 E deciles (--bins); 4 slope ladder
-# (E alone, then +ruling, +fp_emb, +log wealth, +n_active, +pf_out; E_pos / E_neg separately); 5 residual checks; 6 per-run jackknife.
-# pf_out = cap_abs / cap_rate (mean foreign position in the outcome window) is derived FROM the DV, so the "+pf_out" step is
-# partly an identity: read the +fp_emb step (embedding window) as the clean evidence. dom_abs (if in the table) is shown as one more
-# level DV so a share's numerator (cap_abs) and denominator (dom_abs) can be told apart. TRANSFORMS are judged by distribution /
-# residual shape ONLY, never by slope sign (circular). All fits here are pooled OLS with CR1 run-clustered SEs (not the planned mixed model).
+#diagnostics (--diagnostics)
+#DESCRIPTIVE only (no verdicts, no p-values). Purpose: see what drives the E slope (overview 13.8). 
+#All fits here are pooled OLS with CR1 run-clustered SEs (not the planned mixed model).
 DIAG_LOG = LOG_DVS | {"dom_abs"}
 
 
@@ -287,7 +281,6 @@ def _diag_prep(sub, dv):
 
 
 def _fwl(d, ctrl):
-    """Run-FE slope of y on Ez with controls partialled out (Frisch-Waugh); per-run sums allow an approximate leave-one-run-out."""
     M = d[["y", "Ez"] + ctrl].to_numpy(float)
     gi = pd.factorize(d["run_id"])[0]
     cnt = np.bincount(gi).astype(float)
@@ -381,7 +374,7 @@ def _diag_group(A, name, dvs, bins):
 
 def run_diagnostics(P, blocks, bins=False):
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)          # constant columns (e.g. E_neg = 0) give NaN correlations
+        warnings.simplefilter("ignore", RuntimeWarning)          #constant columns (e.g. E_neg = 0) give NaN correlations
         for blk in blocks:
             for s in sorted(P["overlap_sign"].unique()):
                 sub = P[(P["block"] == blk) & (P["overlap_sign"] == s)]

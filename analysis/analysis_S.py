@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 analysis_S.py -- [E3] hypothesis S: what removes an oligarch from the stage -- asset loss, lack of network ties, or type?
 Run LOCALLY on the E1 person-period table (numpy + pandas only; the logit is implemented here, no statsmodels needed):
@@ -45,7 +44,7 @@ def z(x):
 
 
 def logit(X, y, g, tol=1e-8, maxit=60):
-    """Newton/IRLS logistic regression with CR1 cluster-robust covariance. Returns dict(b, V, ll, p, conv)."""
+    #Newton/IRLS logistic regression with CR1 cluster-robust covariance. Returns dict(b, V, ll, p, conv)
     n, k = X.shape
     pb = float(y.mean())
     b = np.zeros(k)
@@ -82,7 +81,7 @@ def auc(p, y):
 
 
 def fit_cols(d, cols):
-    cols = [c for c in cols if d[c].std() > 1e-12]                 # drop constants (e.g. overlap inside a by-sign fit)
+    cols = [c for c in cols if d[c].std() > 1e-12] #drop constants
     X = np.column_stack([np.ones(len(d))] + [d[c].to_numpy(float) for c in cols])
     f = logit(X, d["event"].to_numpy(float), d["run_id"].to_numpy())
     n, y = len(d), d["event"].to_numpy()
@@ -111,14 +110,14 @@ MODELS = {"M0": BASE, "M1": BASE + ["seized_z"], "M2": BASE + ["seized_z", "E_z"
 DROP_TERMS = ["lia_z", "gamma_z", "overlap", "seized_z", "E_z", "ruling"]
 LABEL = {"lia_z": "initial capital", "gamma_z": "gamma", "overlap": "overlap sign", "seized_z": "seized fraction",
          "E_z": "embeddedness E", "ruling": "type (ruling)", "rec_z": "recent seizure / prior capital"}
-PARENT = {"M1": "M0", "M2": "M1", "M3": "M2", "M4": "M3", "M5": "M3"}   # increments are reported against the parent
+PARENT = {"M1": "M0", "M2": "M1", "M3": "M2", "M4": "M3", "M5": "M3"}   #increments are reported against the parent
 
 
 def run_group(d, block, group):
     models, terms, drops, fits = [], [], [], {}
     for name, cols in MODELS.items():
         if "rec_z" in cols and "rec_z" not in d.columns:
-            continue                                    # exploratory M5 needs rec10_pre_lag in the S table
+            continue              #exploratory M5 requires
         f = fit_cols(d, cols)
         fits[name] = f
         prev = fits.get(PARENT.get(name))

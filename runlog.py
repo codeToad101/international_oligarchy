@@ -1,5 +1,5 @@
 """
-runlog.py -- [C1] per-tick logging for the transnational oligarchic capture model.
+runlog.py -- [C1] per-tick logging
 
 One RunLog per run. Arrays are (T, O) for oligarch fields, (T, C) for country fields and (T,) for
 world fields, plus static per-oligarch / per-country tables. A run is saved as ONE compressed .npz
@@ -62,7 +62,6 @@ class RunLog:
         self.meta: Dict = {}
         self.n_recorded = 0
 
-    # ------------------------------------------------------------------
     def record(self, world) -> None:
         tk, i = world.tick, world.t - 1
         for k in OLIG_BOOL + OLIG_FLOAT:
@@ -96,7 +95,6 @@ class RunLog:
             collapse_count=np.array([c.collapse_count for c in Cs]),
         )
 
-    # ------------------------------------------------------------------
     def save(self, path: str, meta: Optional[Dict] = None) -> None:
         meta = dict(self.meta if meta is None else meta)
         meta.update(T=self.T, O=self.O, C=self.C)
@@ -130,10 +128,7 @@ class RunLog:
         rl.n_recorded = meta["T"]
         return rl
 
-    # ------------------------------------------------------------------
     def to_frames(self):
-        """Long-format pandas DataFrames: (olig, country, world). Oligarch frame carries the static
-        columns (ruling, home, initial_*, exit_tick) on every row."""
         import pandas as pd
         T, O, C = self.T, self.O, self.C
         t = np.repeat(np.arange(1, T + 1), O)

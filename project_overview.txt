@@ -1104,23 +1104,66 @@ omitting them.
   Expectations that failed: higher exit under rivalry (opposite), civil slopes steeper than ruling, ruling exit
   OR > 1 only in main block (home entanglement).
 
+14.9 Independent-seed robustness check (out_indep; run Nov 2026, after production)
+  Purpose: production uses common random numbers (seed = base_seed + rep in every condition; Law 2015), so
+  runs pooled across gamma and sign are siblings, not independent, and SEs are probably optimistic. This
+  rerun gives every condition its own seed block (run_design.py --independent-seeds; seed = base_seed + rep +
+  100000 x condition index).
+  Design: main block only, interior gamma {0.08, 0.12, 0.16} x 2 signs x 300 reps = 1,800 runs (commit
+  689ab47+dirty). Type-blind block NOT rerun. Eta ablation and OFAT keep shared seeds on purpose (paired arms).
+  P (mixed models, pop A, share DVs; pooled slope per SD of E): capture rivalry +0.291 (prod +0.292), collusion
+  +0.126 (+0.131); havoc rivalry +0.188 (+0.185), collusion +0.096 (+0.097). Type level effect, collusion capture
+  +0.137 (+0.137). E vs type: E larger under rivalry (+0.291 vs +0.130), comparable under collusion.
+  TOST (15%): rivalry capture diff -0.021 [-0.038,-0.004] and havoc -0.011 [-0.025,+0.002] now EQUIVALENT
+  (production: not). Close call, sensitive to seed design; collusion not equivalent in either (power near 0%
+  here at 300 reps). Do not claim equivalence under rivalry without stating this.
+  S (pooled logit, run-clustered; all 300 reps vs 200 in production), M3 OR per SD: gamma 2.53 (2.39),
+  seized fraction 0.26 (0.29), E 0.30 (0.30), type 1.30 (1.29), overlap 1.24 (1.26), initial capital 1.16
+  (1.20). M5 recent seizure / prior capital 2.61 (2.66), seized fraction 0.075 (0.09). Drop-one dBIC: gamma
+  6,020; seized fraction 5,904; E 4,760; overlap 414; initial capital 187; type 148. Same ranking of
+  gamma > seized ~ E >> others.
+  Conclusion: signs, magnitudes and rankings hold with independent seeds; the shared-seed dependence does not
+  drive the conclusions. Only the rivalry TOST verdict changed.
+  Known issues: analysis_P.py crashed at the converged-flag summary step (line 228, integer converged codes);
+  fits and tables were written before the crash. Type-blind fits reported FAILED because that block was not
+  run. Convergence flags for this run not read. Seed uniqueness (1,800 unique) not yet verified.
+
+14.10 Stylized-fact checks (analysis/stylized_facts.py; main and type-blind, interior gamma, first 100 reps
+  per condition; descriptive, no method changed)
+  Fact 1 (backlash builds, discrete resets): VERIFIED FROM LOGS, partly true by construction. 7,766 collapses
+    across 3,000 country-runs (2.59 per country-run). Backlash after a collapse = 0 on every collapse tick;
+    backlash changes discontinuously only on collapse ticks (max |B_post - B_pre| elsewhere = 0). Collapses occur
+    at a mean backlash / threshold ratio of 0.88 (median 0.89), consistent with a probabilistic hazard. In 100%
+    of resets (n = 7,289) backlash is higher again 5 ticks later. Example figure: figures/stylized_fact1_backlash_example.png.
+  Fact 2 (marginal extraction declines with position): BY CONSTRUCTION (exponential-catch pool). Not tested
+    from logs; F12 shows diminishing returns indirectly.
+  Fact 3 (ruling lose more after home collapse): VERIFIED FROM LOGS. Loss = (seizure + home liquid hit) over
+    10 ticks from the collapse tick / active capital before the collapse (floored at 5% of initial); own
+    definition. Main: civil 0.319, ruling 0.375; within-run difference +0.059 +/- 0.006 (588 runs). Type-blind:
+    civil 0.310, ruling 0.313; difference +0.000 +/- 0.005 (585 runs). The gap comes from the home-entanglement
+    design (ruling seizure x1.5 at home), as intended.
+  Fact 4 (goodwill plausible, nonzero): VERIFIED AT THE MEAN LEVEL. Only G_mean (world average) and the S fields
+    are logged; the pair-level G matrix is not, so G symmetry and per-pair values were not checked. All values
+    lie in [-1, 1]. Mean G +0.122 (rivalry) and +0.182 (collusion); positive even under rivalry because
+    co-residence and joint presence raise G (rivalry acts only on same-industry overlap). S_home mean about
+    +0.78 vs S_foreign_mean +0.08 to +0.10 and S_foreign_pw +0.19 to +0.24. FLAG: about 25% of S_home values sit
+    at the +1.0 ceiling (clipping), so home state goodwill saturates for a quarter of oligarch-ticks.
+  Status: facts 1, 3 verified from logs; fact 4 at mean level with ceiling flag; fact 2 by construction.
 
 15. OPEN ITEMS / HANDOFF
 ------------------------
-  [ ] Read eta=0 ablation (F23, ablation_eta0/tables) and OFAT table; add numbers to 14.6.
-  [ ] Verification: same-seed determinism; hand-recompute one cap_share_mean from one .npz; 21 tests re-run.
-  [ ] Stylized facts 3 (seizure by type after home collapse) and 4 (goodwill plausibility): compute from logs.
+  [x] Read eta=0 ablation (F23, ablation_eta0/tables) and OFAT table; add numbers to 14.6.
+  [x] Verification: same-seed determinism; hand-recompute one cap_share_mean from one .npz; 21 tests re-run.
+  [x] Stylized facts 1, 3, 4 checked from logs (14.10); fact 2 by construction.
   [ ] Empirical contact (weakest rubric area): case comparison (Anglo-Persian/Iran 1951-53, United Fruit/Guatemala
       1954, ITT/Chile, Union Miniere/Katanga) as pattern matching ("consistent with"); WGI and World Bank rents as
       plausibility anchors. Verify every date and outcome.
   [ ] Statistics to revisit: TOST margins/power; convergence flags; marginal vs McFadden R2; CRN dependence;
       BIC/AUC with 2.5M rows; why E and seized fraction are mechanically linked to exit; 200-rep S subset.
-  [ ] Figures: refine labels/formatting, then rerun figures only:
+  [x] Figures: refine labels/formatting, then rerun figures only:
       python analysis/analysis_figures.py --out out --ofat ofat --ablation ablation_eta0
-  [ ] Housekeeping: commit code; .gitignore out/, ofat/, ablation_eta0/, typeblind1000/; README, requirements, ODD,
+  [x] Housekeeping: commit code; .gitignore out/, ofat/, ablation_eta0/, typeblind1000/; README, requirements, ODD,
       Zenodo release; check no stray ofat/h_star_lo-- style folders (log printed missing spaces; likely copy artifact).
-  [ ] Course Assignment 4: Part 1 answers drafted; Part 2 reuses the same experiment (instructor OK'd; describe
-      extensions instead of repeating). OLIGO is the similar model (Q5); docking lite = Schaefer module check (Q6).
 
 
 APPENDIX: EXAMPLE COMPANIES / FAMILIES TO CONSIDER

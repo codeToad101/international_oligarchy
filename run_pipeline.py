@@ -1,11 +1,10 @@
-#!/usr/bin/env python3
 """
-run_pipeline.py -- the whole study in one command, from simulation to figures. Run from the project root.
+run_pipeline.py
 
-    python run_pipeline.py --dry-run                 # print every command and run counts; changes nothing
-    python run_pipeline.py --workers 4               # EVERYTHING: production, tables, P, S, eta=0 ablation, OFAT, figures
-    python run_pipeline.py --steps ofat,figures      # any subset, in the canonical order
-    python run_pipeline.py --workers 4 --resume      # continue an interrupted run (skips runs whose .npz exists)
+    python run_pipeline.py --dry-run                 #print every command and run counts; changes nothing
+    python run_pipeline.py --workers 4               #EVERYTHING: production, tables, P, S, eta=0 ablation, OFAT, figures
+    python run_pipeline.py --steps ofat,figures      #any subset, in the canonical order
+    python run_pipeline.py --workers 4 --resume      #continue an interrupted run (skips runs whose .npz exists)
 
 STEPS (canonical order)
   production  run_design.py            main 1000 reps, type-blind 100 (BLOCK_REPS in run_design.py)  -> out/
@@ -15,14 +14,8 @@ STEPS (canonical order)
   ablation    run_design + tables      eta = 0 ablation (E -> capture is partly built in via eta)     -> ablation_eta0/
   ofat        run_design + tables      one-factor-at-a-time sensitivity (arms below + baseline)       -> ofat/<arm>/
   figures     analysis_figures.py      all figures, INDEX.md, summary.txt                             -> out/figures/
-Every step's console output is saved to out/logs/<step>.txt (use these when writing up).
+Every step's console output is saved to out/logs/<step>.txt.
 
-OFAT DESIGN (fixed here BEFORE any result is seen; levels are my own +-50% style choices, NOT calibrated and NOT picked to move a result)
-  Each arm changes ONE constant to a low or high level, everything else at default; block main, gamma 0.12, both overlap signs,
-  --ofat-reps replications (default 30; seeds 1000+rep, shared with production = common random numbers). A 'baseline' arm with
-  the same seeds is run alongside so the comparison does not depend on the production run. Conclusions are judged on whether the
-  headline estimates keep their sign and rough size, not on p-values.
-  Not run (disclose as limitations): zeta_cap, zeta_bl, lam_cap, seize_frac, h_width, foreign_exposed, gamma 0.08 / 0.16 arms.
 """
 import argparse
 import csv
@@ -35,10 +28,9 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 PY = sys.executable
 STEPS = ("production", "tables", "P", "S", "ablation", "ofat", "figures")
 
-# param: (default in model_core.py, low, high)
 OFAT_ARMS = {
     "capture_rent":     (0.5,   0.25,  0.75),
-    "civil_cost_mult":  (1.0,   0.7,   1.3),     # 1.3 = the slides' value
+    "civil_cost_mult":  (1.0,   0.7,   1.3),
     "ruling_home_mult": (1.5,   1.0,   2.0),
     "zeta_seize":       (0.5,   0.25,  0.75),
     "eta":              (0.15,  0.05,  0.30),
@@ -112,7 +104,7 @@ def run_cmd(label, argv, logf):
         logf.write(line)
         last.append(line)
         last = last[-6:]
-        if label.startswith("OFAT") and "runs" not in label:      # keep the OFAT console readable: log everything, print little
+        if label.startswith("OFAT") and "runs" not in label:
             continue
         print(line, end="")
     p.wait()

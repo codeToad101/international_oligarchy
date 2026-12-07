@@ -1,14 +1,6 @@
-#!/usr/bin/env python3
 """
 analysis_figures.py -- [E5] every figure and summary number for the write-up, from the tables the pipeline already wrote.
-    python analysis/analysis_figures.py --out out --ofat ofat --ablation ablation_eta0 --typeblind1000 typeblind1000
-Needs numpy, pandas, matplotlib. Reads <out>/manifest.csv and <out>/tables/{P_table.csv, S_person_period.csv.gz, P_results.csv,
-S_models.csv, S_terms.csv, S_dropone.csv} (run analysis_tables / analysis_P / analysis_S first), plus the OFAT, eta = 0 and
-1000-rep type-blind folders if present (type-blind P figures fall back to the 100-rep control if the rerun is missing).
-Writes <out>/figures/*.png (key results), <out>/figures/typeblind_exploratory/*.png (type-blind control and exploratory panels),
-<out>/figures/INDEX.md, <out>/figures/summary.txt, <out>/tables/ofat_summary.csv and ablation_summary.csv.
-One figure failing or missing an input never stops the rest (listed under SKIPPED / FAILED in INDEX.md).
-DESCRIPTIVE ONLY: figures show estimates and intervals from the pre-specified analyses; nothing here changes a method.
+python analysis/analysis_figures.py --out out --ofat ofat --ablation ablation_eta0 --typeblind1000 typeblind1000
 """
 from __future__ import annotations
 
@@ -51,6 +43,27 @@ DVLAB = {"cap_share_mean": "Capture Share", "hav_share_mean": "Havoc Share", "ca
          "hav_rate": "Havoc Rate", "cap_abs": "Capture (Absolute)", "hav_abs": "Havoc (Absolute)"}
 TBDIR = "typeblind_exploratory"
 REG, OK, SKIPPED, FAILED = [], [], [], []
+import re
+SUBS = [
+    ("Embeddedness E (Foreign)", "Foreign Embeddedness"),
+    ("Foreign Embeddedness E", "Foreign Embeddedness"),
+    ("Embeddedness E (Component)", "Embeddedness Component"),
+    ("Embeddedness E", "Embeddedness"),
+    ("E-Slope", "Embeddedness Slope"),
+    ("E Below 0", "Negative Embeddedness"),
+    ("Eta = 0.15 (Default)", "Partner Capture Boost: Default"),
+    ("Eta = 0", "Partner Capture Boost: Off"),
+    ("Eta", "Partner Capture Boost"),
+    ("Gamma", "Backlash Sensitivity"),
+]
+_E = re.compile(r"(?<![A-Za-z0-9])E(?![A-Za-z0-9\-])")
+ARM_NAMES = {}  #OFAT display names
+
+
+def clean(s):
+    for a, b in SUBS:
+        s = s.replace(a, b)
+    return _E.sub("Embeddedness", s)
 
 
 class Skip(Exception):
@@ -63,7 +76,7 @@ def need(x, what):
     return x
 
 
-# ================================================================================ title-case helpers
+#title-case helpers
 MINOR = {"an", "and", "as", "at", "but", "by", "for", "in", "is", "nor", "of", "on", "or", "per", "the", "to", "vs"}
 
 
@@ -75,7 +88,6 @@ def _cap(w):
 
 
 def tc(s):
-    """Title Case: minor words lowercase, first/last/after-colon word capitalized, acronyms and digits left alone."""
     if not s:
         return s
     words = s.split(" ")
@@ -91,30 +103,32 @@ def tc(s):
 
 
 def polish(f):
-    """Safety net: Title Case on every title, axis label and legend entry of a figure."""
+    #Title Case, rename symbols (gamma, eta, E) to plain words on every title, axis label and legend entry
+    T = lambda s: clean(tc(s))
     for ax in f.axes:
         for get, setter in ((ax.get_title, ax.set_title), (ax.get_xlabel, ax.set_xlabel), (ax.get_ylabel, ax.set_ylabel)):
             s = get()
             if s:
-                setter(tc(s))
+                setter(T(s))
         lg = ax.get_legend()
         if lg is not None:
             for t in lg.get_texts():
-                t.set_text(tc(t.get_text()))
+                t.set_text(T(t.get_text()))
     for lg in f.legends:
         for t in lg.get_texts():
-            t.set_text(tc(t.get_text()))
+            t.set_text(T(t.get_text()))
     st = getattr(f, "_suptitle", None)
     if st is not None:
-        st.set_text(tc(st.get_text()))
+        st.set_text(T(st.get_text()))
 
 
 def arm_label(a):
     s = a.replace("--", "").replace("_", " ").strip()
-    for suf, rep in ((" lo", " (Low)"), (" hi", " (High)")):
-        if s.endswith(suf):
-            s = s[:-len(suf)] + rep
-    return tc(s)
+    suf = ""
+    for k, rep in ((" lo", " (Low)"), (" hi", " (High)")):
+        if s.endswith(k):
+            s, suf = s[:-len(k)], rep
+    return clean(ARM_NAMES.get(s, tc(s)) + suf)
 
 
 def fig(fid, title, tag, note, sub=""):
@@ -125,7 +139,6 @@ def fig(fid, title, tag, note, sub=""):
 
 
 def pair(fid, title, tag, note, fn):
-    """Register fn(C, blk) twice: key (main) figure in figures/, type-blind control copy in figures/typeblind_exploratory/."""
     fig(fid, title, tag, note)(lambda C: fn(C, "main"))
     a, b = fid.split("_", 1)
 
@@ -148,12 +161,12 @@ def by_gamma(ax, d, col, ls="-", tag=""):
         g = d[d.overlap_sign == s].groupby("gamma")[col]
         m, se = g.mean(), g.std() / np.sqrt(g.count())
         ax.errorbar(m.index, m.values, yerr=1.96 * se.values, color=SCOL[s], ls=ls, marker="o", ms=4, capsize=2, label=f"{tag}{SGN[s]}")
-    ax.axvspan(0.06, 0.18, color="grey", alpha=0.08, lw=0, label="Shaded: P/S Suite")
-    ax.set_xlabel("Backlash Sensitivity (Gamma)")
+    ax.axvspan(0.06, 0.18, color="grey", alpha=0.08, lw=0, label="Shaded: Levels Used in Analysis")
+    ax.set_xlabel("Backlash Sensitivity")
 
 
 def binned(ax, g, xcol, ycol, color, q=10):
-    """Decile dots (95% CI), solid quadratic fit, dashed linear fit. Returns the average linear slope."""
+    #Decile dots (95% CI), solid quadratic fit, dashed linear fit. Returns the average linear slope
     g = g.dropna(subset=[xcol, ycol])
     if len(g) < 30 or g[xcol].std() == 0:
         return np.nan
@@ -168,7 +181,7 @@ def binned(ax, g, xcol, ycol, color, q=10):
     return k1[0]
 
 
-# ================================================================================ manipulation checks
+#manipulation checks
 @fig("F01_collapses_vs_gamma", "Collapses per Country vs. Backlash Sensitivity", "design / manipulation check",
      "Gamma should raise collapse frequency monotonically. Points = mean over replications, bars = 95% CI. Shaded band = the P/S suite; 0.04 and 0.20 are edge levels.")
 def f01(C):
@@ -177,7 +190,7 @@ def f01(C):
     d["cpc"] = d.collapses / 5.0
     f, ax = plt.subplots(figsize=(6.5, 4.2))
     by_gamma(ax, d, "cpc")
-    ax.set_ylabel("Collapses per Country per Run"); ax.legend(); ax.set_title("Manipulation Check: Collapses vs. Gamma")
+    ax.set_ylabel("Collapses per Country per Run"); ax.legend(); ax.set_title("Manipulation Check: Collapses vs. Backlash Sensitivity")
     return f
 
 
@@ -187,7 +200,7 @@ def f02(C):
     d = need(C.man, "manifest.csv")
     f, ax = plt.subplots(figsize=(6.5, 4.2))
     by_gamma(ax, d[d.block == "main"], "exit_frac")
-    ax.set_ylabel("Fraction of Oligarchs Exited"); ax.legend(); ax.set_title("Exit Fraction by Gamma")
+    ax.set_ylabel("Fraction of Oligarchs Exited"); ax.legend(); ax.set_title("Exit Fraction by Backlash Sensitivity")
     return f
 
 
@@ -203,7 +216,7 @@ def f02tb(C):
         g = d[(d.block == "typeblind") & (d.overlap_sign == s)].groupby("gamma").exit_frac
         m, se = g.mean(), g.std() / np.sqrt(g.count())
         ax.errorbar(m.index, m.values, yerr=1.96 * se.values, color=SCOL[s], ls="--", marker="s", ms=4, capsize=2, alpha=.8, label=f"Type-Blind: {SGN[s]}")
-    ax.set_ylabel("Fraction of Oligarchs Exited"); ax.legend(fontsize=8); ax.set_title("Exit Fraction by Gamma: Main (Solid) vs. Type-Blind (Dashed)")
+    ax.set_ylabel("Fraction of Oligarchs Exited"); ax.legend(fontsize=8); ax.set_title("Exit Fraction by Backlash Sensitivity: Main (Solid) vs. Type-Blind (Dashed)")
     return f
 
 
@@ -212,13 +225,14 @@ def f02tb(C):
 def f03(C):
     A = need(C.A, "P_table").query("block == 'main'").copy()
     A["neg"] = (A.E_foreign < 0).astype(float)
-    f, ax = plt.subplots(1, 2, figsize=(11, 4))
-    by_gamma(ax[0], A, "E_foreign"); ax[0].set_ylabel("Mean Foreign Embeddedness E"); ax[0].legend(fontsize=8); ax[0].set_title("Mean E by Gamma and Overlap Sign")
-    by_gamma(ax[1], A, "neg"); ax[1].set_ylabel("Share of Oligarchs with E Below 0"); ax[1].set_title("Share with Negative E by Gamma")
+    f, ax = plt.subplots(1, 2, figsize=(12, 4.5))
+    by_gamma(ax[0], A, "E_foreign"); ax[0].set_ylabel("Mean Foreign Embeddedness"); ax[0].legend(fontsize=8); ax[0].set_title("Mean Embeddedness across Backlash Sensitivity", fontsize=10)
+    by_gamma(ax[1], A, "neg"); ax[1].set_ylabel("Share of Oligarchs"); ax[1].set_title("Oligarch Share with Negative Embeddedness", fontsize=10)
+    f.tight_layout()
     return f
 
 
-# ================================================================================ hypothesis P
+#hypothesis P
 def ptab(C, blk):
     return (C.TP, C.TA) if blk == "typeblind" else (C.P, C.A)
 
@@ -456,8 +470,8 @@ pair("F14_survivorship", "Who Drops Out: Exit Before and During the Outcome Wind
      "Left: share of oligarchs already exited before the outcome window (not in population A). Right: share of population A that exits during the window. By gamma and type; solid = rivalry, dashed = collusion; right-censoring caveat applies.", f14)
 
 
-# ================================================================================ hypothesis S
-LAB = {"lia_z": "Initial Capital", "gamma_z": "Gamma", "overlap": "Overlap Sign", "seized_z": "Seized Fraction", "E_z": "Embeddedness E",
+#hypothesis S
+LAB = {"lia_z": "Initial Capital", "gamma_z": "Backlash Sensitivity", "overlap": "Overlap Sign", "seized_z": "Seized Fraction", "E_z": "Embeddedness",
        "ruling": "Type (Ruling)", "rec_z": "Recent Seizure / Prior Capital", "fp_z": "Foreign Position"}
 
 
@@ -584,12 +598,12 @@ def f20(C, blk):
         v = [1 - d[(d.gamma == g) & (d.ruling == t)].survivor.mean() for g in gs]
         ax.bar(x + (k - .5) * .38, v, width=.38, color=COL[t], label=TYPE[t])
     ax.set_xticks(x); ax.set_xticklabels([f"{g:.2f}" for g in gs]); ax.set_xlabel("Gamma"); ax.set_ylabel("Fraction Exited"); ax.legend()
-    ax.set_title(f"Exit Fraction by Type and Gamma ({BL[blk]} Block)")
+    ax.set_title(f"Exit Fraction by Type and Backlash Sensitivity ({BL[blk]} Block)")
     return f
 
 
-pair("F20_exit_by_type", "Exit Fraction by Type and Gamma", "S (type vs. loss)",
-     "Share of oligarchs that exit over the whole run, civil vs. ruling, by gamma.", f20)
+pair("F20_exit_by_type", "Exit Fraction by Type and Backlash Sensitivity", "S (type vs. loss)",
+     "Share of oligarchs that exit over the whole run, civil vs. ruling, by backlash sensitivity.", f20)
 
 
 @fig("F21_exit_vs_E", "Exit Hazard vs. Embeddedness and Foreign Position", "S (E protective?)",
@@ -608,7 +622,7 @@ def f21(C):
     return f
 
 
-# ================================================================================ robustness
+#robustness
 DVS2 = {"cap_share_mean": "Capture Share", "hav_share_mean": "Havoc Share"}
 
 
@@ -655,7 +669,7 @@ def ofat_table(C):
     T["delta"] = T.value - T.baseline
     null = np.where(T.kind == "or", 1.0, 0.0)
     blo, bhi = T.metric.map(base.lo), T.metric.map(base.hi)
-    T["baseline_informative"] = (blo > null) | (bhi < null)          # baseline CI excludes the null: only then is a sign change meaningful
+    T["baseline_informative"] = (blo > null) | (bhi < null)
     same = np.where(T.kind == "or", (T.value > 1) == (T.baseline > 1), np.sign(T.value) == np.sign(T.baseline))
     T["sign_preserved"] = np.where(T.baseline_informative, same, True)
     T.to_csv(os.path.join(C.out, "tables", "ofat_summary.csv"), index=False)
@@ -761,7 +775,7 @@ pair("F25_planning_power", "TOST Planning Power and Required Sample Multiple", "
      "TOST power if the true difference were 0, at the observed SE, for the 15% margin, and the factor by which the sample would need to grow for 80% power.", f25)
 
 
-# ================================================================================ summary + index
+#summary + index
 def write_summary(C, path):
     L = []
     add = L.append
@@ -840,7 +854,7 @@ def load(a):
         P = P[~P.gamma.round(4).isin(EDGES)]
     C.P, C.A = P, (P[P.in_primary == 1] if P is not None else None)
     C.PR, C.SM, C.ST, C.SD = rd("P_results.csv"), rd("S_models.csv"), rd("S_terms.csv"), rd("S_dropone.csv")
-    # type-blind P sources: prefer the 1000-rep rerun, fall back to the 100-rep control inside the main out folder
+    #type-blind P sources: prefer the 1000-rep rerun, fall back to the 100-rep control inside the main out folder
     C.TP = P[P.block == "typeblind"] if P is not None else None
     C.TPR, C.TB_src = None, "Original Run, 100 Reps"
     tb = os.path.join(a.typeblind1000, "tables") if a.typeblind1000 else ""
